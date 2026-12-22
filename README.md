@@ -10,6 +10,8 @@ A dockable ExtendScript panel for **Adobe After Effects 2026**. Scatter shards, 
 
 ## Install
 
+**Updating from v1.0.0?** Replace the installed JSX, keep the existing models folder and restart AE. Confirm the panel header shows **v1.0.1**, then retry **Build demo** or **Build field**. This fixes the camera assignment error at line 307.
+
 1. Extract `Scattered-3D-Objects.zip`. Copy **Scattered 3D Objects.jsx** and its sibling **S3D Models** folder together into the appropriate folder below. The JSX goes directly inside `ScriptUI Panels`.
 2. Restart After Effects. Open **Window → Scattered 3D Objects.jsx** and drag the tab to dock it. The menu may omit the extension.
 3. For a floating panel, use **File → Scripts → Run Script File** on the extracted JSX. No build step, network access or separate plug-in is required.
@@ -62,11 +64,12 @@ The field uses the chosen camera's position and axes at composition time zero as
 | Near fade, Far fade | Camera-space depth cutoffs. Objects behind the camera or outside the interval are hidden. |
 | Fade width | Distance inside each cutoff over which the object appears or disappears. Zero gives a hard cutoff. |
 | Focus distance, Blur % | Distance to the sharp plane and camera blur strength. Set blur to zero for a sharp preview. |
-| Camera | The layer control points to the selected camera. Reassign it to another camera for a new shot. It does not automatically switch at cuts. |
+| Camera index | An expression tracks the chosen camera by name for the field and trails. To retarget, edit the camera name in that expression. For a fixed index, disable the expression and enter the camera layer number. The field does not follow camera cuts automatically. |
 
 ## Renderer and performance notes
 
 - The output is a 2D composite. The host can use Classic, Advanced or Cinema 4D. Existing lights, camera settings, background and renderer stay intact. Objects intersect within the field. For occlusion by your original layers, use layer order or a matte. Leave Collapse Transformations off on the output.
+- Give the camera a unique layer name so it stays linked when layers move. When another layer above the camera shares its name, the panel warns you and uses the camera's offset from the field. Keep that spacing intact or rename the camera and rebuild.
 - [Adobe's Advanced 3D renderer](https://helpx.adobe.com/after-effects/desktop/work-with-3d-composition/advanced-3d-renderer/advanced-3d-renderer.html) requires a compatible GPU. [Model import](https://helpx.adobe.com/after-effects/desktop/import-files/import-and-add-3d-models/import-3d-model.html) uses AE's installed GLB, glTF, OBJ and FBX support. Keep external textures, MTL and BIN files available. Collect footage when transferring a project, including any supplied GLBs.
 - [Advanced 3D camera blur](https://helpx.adobe.com/after-effects/desktop/work-with-3d-composition/work-with-3d-scene-depth-data/enable-in_engine-depth-of-field-in-advanced-3d.html) needs AE 26.3 or later. Earlier 26.x builds still support Classic camera blur. If a model lacks expression-enabled opacity, the panel reports that it uses a size fade.
 - Each object has a cached normalized position for the original seed. Changing the seed evaluates a deterministic replacement. The panel shares one source per field and samples camera follow once on the origin. Each object still has its own AE layer. There is no custom GPU kernel or guarantee of real-time playback at 2,000 objects.

@@ -183,10 +183,10 @@
 
     // Expressions are self-contained. No installed scripts are needed at render time.
     function links(compName, layerName) {
-        return "var ctl=comp(" + quote(compName) + ").layer(" + quote(layerName) + ");\n" +
+        return "var shot=comp(" + quote(compName) + "), ctl=shot.layer(" + quote(layerName) + ");\n" +
                "function get(n){return ctl.effect(n)(1).value;}\n";
     }
-    var cameraLink = "var cam=ctl.effect('Camera')(1);\n";
+    var cameraLink = "var cam=shot.layer(Math.round(get('Camera index')));\n";
     var randomCode =
         "function rnd(k){var x=(seed+1000000)*2048+slot+k*2654435761;\n" +
         "for(var i=0;i<3;i++) x=(((x>>>16)^x)*40503)>>>0;\n" +
@@ -258,7 +258,7 @@
     // Camera speed includes pans and rotations measured at the focus plane.
     var echoCode =
         "var n=clamp(Math.round(effect('Trail frames')(1).value),0,24), echoes=0;\n" +
-        "if(n>0 && time>0){var cam=effect('Camera')(1), dt=Math.min(time,thisComp.frameDuration);\n" +
+        "if(n>0 && time>0){var cam=thisComp.layer(Math.round(effect('Camera index')(1).value)), dt=Math.min(time,thisComp.frameDuration);\n" +
         "var z=Math.max(1,effect('Focus distance')(1).value);\n" +
         "var distance=length(cam.toWorld([0,0,0],time),cam.toWorld([0,0,0],time-dt));\n" +
         "var angle=length(normalize(cam.toWorldVec([0,0,1],time)),normalize(cam.toWorldVec([0,0,1],time-dt)));\n" +
@@ -300,11 +300,19 @@
         prop.setValue(value);
         return prop;
     }
-    function controls(out, camera, p) {
+    function controls(out, camera, p, notes) {
         var i, fx, key;
-        // Adding to an indexed property group invalidates previous property
-        // handles. Always finish one effect before creating the next one.
-        effect(out, "ADBE Layer Control", "Camera").property(1).setValue(camera.index);
+        // Layer Control rejects CameraLayer. Resolve the camera's current index
+        // on the host so the nested rig and the host's Echo share one binding.
+        var binding = slider(out, "Camera index", camera.index);
+        var first = out.containingComp.layers.byName(camera.name);
+        if (first && first.index === camera.index) {
+            expression(binding, "thisComp.layer(" + quote(camera.name) + ").index;");
+        } else {
+            // shortcut: duplicate names need a relative index, rebuild after reordering.
+            expression(binding, "index + " + (camera.index - out.index) + ";");
+            notes.push("Duplicate camera name. Keep the same number of layers between camera and field.");
+        }
         for (i = 0; i < settings.length; i++) {
             key = settings[i][1];
             slider(out, key, p[key]);
@@ -585,7 +593,7 @@
             out.name = base + " - Field";
             out.comment = TITLE + " / " + TYPES[p.type] + " / capacity " + p.Count;
             out.label = 10;
-            controls(out,camera,p);
+            controls(out,camera,p,notes);
             ref = links(comp.name,out.name);
             pivot = rig(scene,ref,p,notes);
             lighting(scene,ref,p.gpu);
@@ -634,7 +642,7 @@
         win.alignChildren = ["fill","top"];
         win.margins = 12;
         win.spacing = 8;
-        var header = win.add("statictext",undefined,TITLE);
+        var header = win.add("statictext",undefined,TITLE + "  v1.0.1");
         header.graphics.font = ScriptUI.newFont(header.graphics.font.name,"BOLD",15);
 
         function row(container, label) {

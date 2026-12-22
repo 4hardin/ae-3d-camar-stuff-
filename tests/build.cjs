@@ -1,6 +1,7 @@
 // Small in-memory stand-ins for the project mutations used in build().
 // Deliberately no UI, disk imports, renders or Adobe application calls.
 const assert = require('node:assert/strict');
+const vm = require('node:vm');
 const api = require('../Scattered 3D Objects/Scattered 3D Objects.jsx');
 let parse = s => new Function(s);
 if (process.execArgv.includes('--expose-internals')) {
@@ -21,10 +22,20 @@ class Property {
     canAddProperty() { return true; }
     addProperty(name) {
         const child=new Property(name);
+        child.owner=this.owner;
+        child.parentGroup=this;
+        child.matchName=name;
         this.children.push(child);
         return child;
     }
-    setValue(v) { assert.notEqual(v,undefined); this.value=v; }
+    setValue(v) {
+        if (this.parentGroup?.matchName==='ADBE Layer Control' &&
+            this.owner.containingComp.stack[v-1] instanceof CameraLayer) {
+            throw Error('Cannot set LAYER_INDEX to '+v+'. The layer is not an AVLayer.');
+        }
+        assert.notEqual(v,undefined);
+        this.value=v;
+    }
     setValuesAtTimes(t,v) { assert.equal(t.length,v.length);this.numKeys=t.length; }
     setInterpolationTypeAtKey() {}
     setTemporalAutoBezierAtKey() {}
@@ -34,12 +45,14 @@ class Property {
         if (failAt === this.name) throw Error('Simulated failure: '+this.name);
         const key=expr.replace(/var slot=\d+/, 'var slot=1').replace(/===123\?[\d.,[\]]+:/g,'===123?0:');
         if (!seen.has(key)) {parse(expr);seen.add(key);}
+        this.code=expr;
         this.expressionEnabled=true; checks++;
     }
 }
 class Layer extends Property {
     constructor(comp,name,source) {
         super(name);
+        this.owner=this;
         this.source=source;
         this.containingComp=comp;
         comp.stack.unshift(this);
@@ -93,9 +106,9 @@ Object.assign(global,{
 const shot = project.activeItem = new CompItem('Shot');
 const bg = shot.layers.addShape();
 assert.throws(()=>api.build(api.defaults(),false),/camera/);
-const chosen=shot.layers.addCamera('Chosen');
+const chosen=shot.layers.addCamera('Chosen "A" \\ camera');
 chosen.selected=true;
-shot.layers.addCamera('Active');
+const active=shot.layers.addCamera('Active');
 const dup=new CompItem('Shot');
 assert.throws(()=>api.build(api.defaults(),false),/unique name/);
 dup.remove();
@@ -114,16 +127,32 @@ for(const [p,demo] of [[api.defaults(),false],[api.demoSettings(),true],[model,f
     assert.equal(undo,0);
 }
 failAt='';
+function checkBinding(out,expected) {
+    const host=out.containingComp;
+    const group=out.property('ADBE Effect Parade').property('Camera index');
+    assert.equal(group.matchName,'ADBE Slider Control');
+    const code=group.property(1).code;
+    const thisComp={layer:n=>host.layers.byName(n)};
+    const idx=vm.runInNewContext(code,{thisComp,index:out.index});
+    assert.equal(idx,expected.index);
+    assert.equal(host.stack[idx-1],expected);
+}
 const demo=api.build(api.demoSettings(),true).layer;
+assert.equal(demo.containingComp.activeCamera.index,2);
+checkBinding(demo,demo.containingComp.activeCamera);
 assert.equal(demo.containingComp.duration,8);
 assert.ok(demo.containingComp.viewed);
 assert.equal(demo.source.stack.filter(l=>l.parent).length,76);
 const field=api.build(heavy,false).layer;
 assert.equal(field.source.stack.filter(l=>l.parent).length,2000);
-assert.equal(field.property('ADBE Effect Parade').property('Camera').property(1).value,chosen.index);
+checkBinding(field,chosen);
+shot.layers.addShape();
+checkBinding(field,chosen);
 assert.equal(field.source.renderer,'ADBE Advanced 3d');
 app.version='26.2';
 const imported=api.build(model,false);
+checkBinding(imported.layer,active);
+checkBinding(field,chosen);
 assert.ok(imported.notes[0].includes('26.3'));
 assert.equal(imported.layer.source.renderer,'ADBE Calder');
 assert.equal(imports,2); // one rolled-back build, one completed build
@@ -133,6 +162,15 @@ assert.ok(copies.every(l=>l.source===copies[0].source));
 app.version='26.3';
 hasOpacity=false;
 assert.match(api.build(model,false).notes.join(' '),/Fades use scale/);
+hasOpacity=true;
+shot.layers.addCamera(chosen.name);
+chosen.selected=true;
+const duplicateCamera=api.build({...api.defaults(),Count:10},false);
+assert.match(duplicateCamera.notes.join(' '),/Duplicate camera/);
+checkBinding(duplicateCamera.layer,chosen);
+shot.layers.addShape();
+checkBinding(duplicateCamera.layer,chosen);
+console.log('PASS  Camera binding at index 2, selected and active cameras, inserted layers and duplicate names');
 assert.equal(shot.renderer,'ADBE Ernst');
 assert.equal(shot.stack.at(-1),bg);
 assert.equal(undo,0);

@@ -118,17 +118,17 @@ const cam = {toWorld:(v,t)=>[t*120,t*10,0], toWorldVec:v=>rotate(v,angles),
 let speed;
 const effect=key=>i=>{
     assert.equal(i,1);
-    if (key==='Camera') return cam;
+    if (key==='Camera index') return {value:2};
     if (key==='Spin deg per sec' && speed) return speed;
     assert.ok(Object.hasOwn(p,key),key);
     return {value:p[key],numKeys:0};
 };
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 const ctx={
-    comp:n=>{assert.equal(n,name);return {layer:k=>{assert.equal(k,'Field');return {effect};}};},
+    comp:n=>{assert.equal(n,name);return {layer:k=>{if(k===2)return cam;assert.equal(k,'Field');return {effect};}};},
     effect,clamp,normalize:v=>v.map(x=>x/norm(v)),length:(a,b)=>norm(sub(a,b)),
     ease:(v,lo,hi)=>{const x=clamp((v-lo)/(hi-lo),0,1);return x*x*(3-2*x);},
-    thisComp:{frameDuration:1/30,activeCamera:{fromWorld:v=>v}},
+    thisComp:{frameDuration:1/30,layer:k=>{assert.equal(k,2);return cam;},activeCamera:{fromWorld:v=>v}},
     parent:{toWorld:v=>v,effect:()=>()=>({value:28})}
 };
 function run(code,more={}) {
