@@ -29,6 +29,9 @@ class Property {
         return child;
     }
     setValue(v) {
+        if (this.owner?.lightType===LightType.PARALLEL && this.name==='ADBE Orientation') {
+            throw Error('Parallel light orientation is hidden in AE 26.2.1');
+        }
         if (this.parentGroup?.matchName==='ADBE Layer Control' &&
             this.owner.containingComp.stack[v-1] instanceof CameraLayer) {
             throw Error('Cannot set LAYER_INDEX to '+v+'. The layer is not an AVLayer.');
@@ -67,7 +70,9 @@ class Layer extends Property {
     }
 }
 class CameraLayer extends Layer {}
-class ThreeDModelLayer extends Layer {}
+class ThreeDModelLayer extends Layer {
+    sourceRectAtTime() {return {width:600,height:480};}
+}
 class ProjectItem {
     constructor(name) {this.name=name;this.id=++uid;items.push(this);}
     get numItems() {return items.filter(i=>i.parentFolder===this).length;}
@@ -143,6 +148,9 @@ checkBinding(demo,demo.containingComp.activeCamera);
 assert.equal(demo.containingComp.duration,8);
 assert.ok(demo.containingComp.viewed);
 assert.equal(demo.source.stack.filter(l=>l.parent).length,76);
+const keyLight=demo.source.layers.byName('Key').property('ADBE Transform Group');
+assert.deepEqual(keyLight.property('ADBE Anchor Point').value,[0,0,0]);
+assert.ok(keyLight.property('ADBE Position').value[2]<0);
 const field=api.build(heavy,false).layer;
 assert.equal(field.source.stack.filter(l=>l.parent).length,2000);
 checkBinding(field,chosen);
@@ -159,6 +167,8 @@ assert.equal(imports,2); // one rolled-back build, one completed build
 const copies=imported.layer.source.stack.filter(l=>l instanceof ThreeDModelLayer);
 assert.equal(copies.length,10);
 assert.ok(copies.every(l=>l.source===copies[0].source));
+const scaleCode=copies[0].property('ADBE Transform Group').property('ADBE Scale').code;
+assert.match(scaleCode,/\*0\.2;/); // 120 world units / 600 model units
 app.version='26.3';
 hasOpacity=false;
 assert.match(api.build(model,false).notes.join(' '),/Fades use scale/);

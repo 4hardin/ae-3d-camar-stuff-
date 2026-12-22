@@ -192,7 +192,7 @@
         "for(var i=0;i<3;i++) x=(((x>>>16)^x)*40503)>>>0;\n" +
         "return ((x^(x>>>16))>>>0)/4294967296;}\n";
 
-    function objectCode(ref, p, id) {
+    function objectCode(ref, p, id, modelScale) {
         var head = ref + "var slot=" + id + ", seed=Math.round(clamp(get('Seed'),-999999,999999));\n" + randomCode;
         var fresh = p.sphere ?
             "var h=2*rnd(1)-1, r=0.5*Math.pow(rnd(2),1/3), s=r*Math.sqrt(1-h*h), a=2*Math.PI*rnd(0);\n" +
@@ -205,7 +205,7 @@
             "get('Center depth')+q[2]*Math.max(0,get('Size Z'))];";
         var scale = head + "var lo=Math.max(0,get('Min scale %')), hi=Math.max(lo,get('Max scale %'));\n" +
             "var f=seed===" + p.Seed + "?" + sample(p.Seed,id,3) + ":rnd(3);\n" +
-            "var sz=lo+(hi-lo)*f; [sz,sz,sz];";
+            "var sz=(lo+(hi-lo)*f)*" + (modelScale || 1) + "; [sz,sz,sz];";
         var spin = head + "var q=seed===" + p.Seed + "?" +
             list([sample(p.Seed,id,4),sample(p.Seed,id,5),sample(p.Seed,id,6),sample(p.Seed,id,7)]) +
             ":[rnd(4),rnd(5),rnd(6),rnd(7)];\n" +
@@ -377,13 +377,14 @@
     }
 
     function lighting(scene, ref, gpu) {
-        function light(name, type, intensity, color, orientation) {
+        function light(name, type, intensity, color, position) {
             var l = span(scene.layers.addLight(name, [scene.width/2,scene.height/2]), scene);
             l.lightType = type;
             var opts = l.property("ADBE Light Options Group");
-            if (orientation) {
-                l.autoOrient = AutoOrientType.NO_AUTO_ORIENT;
-                tr(l,"Orientation").setValue(orientation);
+            if (position) {
+                // Parallel lights expose Position and Point of Interest, not Orientation.
+                tr(l,"Position").setValue(position);
+                tr(l,"Anchor Point").setValue([0,0,0]);
             }
             if (color) opts.property("ADBE Light Color").setValue(color);
             expression(opts.property("ADBE Light Intensity"), ref + "clamp(get('Light %'),0,500)*" + intensity + ";");
@@ -392,8 +393,8 @@
             light("Studio environment",LightType.ENVIRONMENT,1,null,null);
         } else {
             light("Sky",LightType.AMBIENT,0.31,[0.8,0.88,1,1],null);
-            light("Key",LightType.PARALLEL,1.12,[1,0.97,0.91,1],[-32,38,0]);
-            light("Rim",LightType.PARALLEL,0.82,[0.50,0.76,1,1],[32,-129,0]);
+            light("Key",LightType.PARALLEL,1.12,[1,0.97,0.91,1],[-616,-418,-668]);
+            light("Rim",LightType.PARALLEL,0.82,[0.50,0.76,1,1],[777,-333,534]);
         }
     }
 
@@ -433,7 +434,7 @@
     }
 
     function addObjects(scene, source, pivot, ref, p, notes) {
-        var i, layer, first, code, opacity;
+        var i, layer, first, code, opacity, bounds, extent, modelScale = 1;
         for (i = 1; i <= p.Count; i++) {
             // Import just once. Duplicating the original layer also keeps AE's
             // model unit and anchor settings without a per-copy model dialog.
@@ -443,6 +444,15 @@
                 if (p.gpu) {
                     requireThat(typeof ThreeDModelLayer !== "undefined" && layer instanceof ThreeDModelLayer,
                         "AE did not create a 3D model layer. Check the file and Advanced 3D support.");
+                    // A model's footage dimensions describe a canvas. Use its
+                    // actual bounds once, before random scale or orientation.
+                    bounds = layer.sourceRectAtTime(0,false);
+                    extent = Math.max(bounds.width,bounds.height);
+                    if (isFinite(extent) && extent > 0) {
+                        modelScale = [167,124,98,114,132,120][p.type] / extent;
+                    } else {
+                        notes.push("Model bounds unavailable. Scale uses native units.");
+                    }
                 } else {
                     layer.threeDLayer = true;
                     layer.collapseTransformation = true;
@@ -454,7 +464,7 @@
                 layer = first.duplicate();
             }
             layer.name = TYPES[p.type] + " " + ("0000" + i).slice(-4);
-            code = objectCode(ref,p,i);
+            code = objectCode(ref,p,i,modelScale);
             tr(layer,"Position").setValue(point(p.Seed,i,p.sphere));
             expression(tr(layer,"Position"),code.position);
             expression(tr(layer,"Orientation"),code.orientation);
@@ -642,7 +652,7 @@
         win.alignChildren = ["fill","top"];
         win.margins = 12;
         win.spacing = 8;
-        var header = win.add("statictext",undefined,TITLE + "  v1.0.1");
+        var header = win.add("statictext",undefined,TITLE + "  v1.0.2");
         header.graphics.font = ScriptUI.newFont(header.graphics.font.name,"BOLD",15);
 
         function row(container, label) {

@@ -6,11 +6,13 @@ A dockable ExtendScript panel for **Adobe After Effects 2026**. Scatter shards, 
 
 [Download the panel and presets](https://github.com/4hardin/ae-3d-camar-stuff-/raw/refs/heads/main/Scattered-3D-Objects.zip) · [View JSX source](Scattered%203D%20Objects/Scattered%203D%20Objects.jsx) · [Chat export](CHAT.md)
 
-**Verification.** The code and generated meshes were checked offline. The panel, native importer and rendered result have not been tested in After Effects.
+![Blue Hour demo frame rendered in After Effects](Blue-Hour.png)
+
+**v1.0.2 was tested in After Effects 26.2.1 on Windows.** Both panel buttons, all five Classic shapes, Advanced 3D models, the custom GLB path, camera linking, animated count and seed, rotation and speed trails were exercised in AE. The saved demo was reopened and checked for expression errors. The 2,000-layer stress test uses an offline mock. macOS and other imported file formats remain unverified.
 
 ## Install
 
-**Updating from v1.0.0?** Replace the installed JSX, keep the existing models folder and restart AE. Confirm the panel header shows **v1.0.1**, then retry **Build demo** or **Build field**. This fixes the camera assignment error at line 307.
+**Updating from v1.0.0 or v1.0.1?** Replace the installed JSX, keep the existing models folder and restart AE. Confirm the panel header shows **v1.0.2**. New fields include the camera assignment fix, corrected parallel lights and automatic model sizing. Existing fields keep their original expressions.
 
 1. Extract `Scattered-3D-Objects.zip`. Copy **Scattered 3D Objects.jsx** and its sibling **S3D Models** folder together into the appropriate folder below. The JSX goes directly inside `ScriptUI Panels`.
 2. Restart After Effects. Open **Window → Scattered 3D Objects.jsx** and drag the tab to dock it. The menu may omit the extension.
@@ -18,21 +20,24 @@ A dockable ExtendScript panel for **Adobe After Effects 2026**. Scatter shards, 
 
 | Platform | Typical destination |
 | --- | --- |
+| Windows, current user on AE 26.2 | `%APPDATA%\Adobe\After Effects\26.2\Scripts\ScriptUI Panels\` |
 | Windows | `C:\Program Files\Adobe\Adobe After Effects 2026\Support Files\Scripts\ScriptUI Panels\` |
 | macOS | `/Applications/Adobe After Effects 2026/Scripts/ScriptUI Panels/` |
 
 If your install uses a different name, choose the matching [After Effects scripts folder](https://helpx.adobe.com/after-effects/desktop/automate-in-after-effects/automate-animation/scripts.html). The Classic presets and demo can run from just the JSX.
 
-## Build the demo
+## Open or build the demo
+
+Open **Blue Hour - Scattered 3D Objects.aep** from the ZIP to preview the saved project. It uses only native Classic 3D layers. No panel installation, fonts or external footage are needed.
 
 In a new, empty project, click **Build demo**. The panel creates an eight-second, 1920 × 1080, 30 fps composition called **S3D … – Blue hour** with a two-node camera, 76 glossy shards, a gradient backdrop, focus pulls, color changes and speed-triggered echoes. Scrub through the fast move between 2.8 and 4.25 seconds. Use **File → Save As** to make your own `.aep`.
 
-The demo builder adds items to the current project. It never opens, closes or saves a project for you. A saved AEP is intentionally omitted so you control the first run.
+The demo builder adds items to the current project. It never opens, closes or saves a project for you.
 
 ## Build a field in your shot
 
 1. Open a uniquely named composition. Put footage, a still, a solid or any other background in the timeline. Select one camera. If you leave all cameras unselected, the panel uses the active camera at the playhead.
-2. Choose an **Object**, **Field renderer** and **Volume**. Start with 30–80 objects. For a GLB, choose **Custom model → Choose model…**. If AE shows Model Settings, check the scale and origin. For the supplied models, a target size near 120 pixels at 100% scale is a useful starting point.
+2. Choose an **Object**, **Field renderer** and **Volume**. Start with 30–80 objects. For a GLB, choose **Custom model → Choose model…**. If AE shows Model Settings, check the origin and up axis. The panel measures the first model layer at time zero to set the starting size.
 3. Click **Build field**. The panel adds a transparent **S3D … - Field** layer above the shot. The source composition contains a linked camera, an origin, lights and object layers. Each click creates a separate field in one undo group.
 4. Select the field and open **Effect Controls** (F3). Use the stopwatches here to animate every numeric input and the color. The panel itself sets starting values for new fields. Object type, renderer, volume shape, material preset and motion blur mode are build choices.
 
@@ -49,7 +54,7 @@ The field uses the chosen camera's position and axes at composition time zero as
 | Seed | Integer from −999999 to 999999. The same seed and settings reproduce the same slots. Hold keyframes give clean layout changes. |
 | Size X, Y, Z | Full width, height and depth in AE world units. Zero flattens an axis. |
 | Center depth | Signed distance from the initial camera to the volume center. Zero centers it on that camera. |
-| Min scale %, Max scale % | Uniform size range relative to the source. Imported model units affect the result. |
+| Min scale %, Max scale % | Uniform size range. At 100%, preset models match the Classic shapes. Custom models target 120 world units on the longer of the initial width and height. If AE reports no usable dimensions, the panel uses native units. |
 | Spin deg per sec | Rotation rate. Negative values reverse the direction. Animated speed is integrated per key interval with eight samples. |
 | Spin randomness % | Varies starting orientation and rate. At zero every object spins in sync. |
 | Parallax % | 100 gives natural perspective during camera travel. Zero follows translation fully. Camera rotation and zoom still apply. |
@@ -86,7 +91,9 @@ Scattered 3D Objects/
 tools/models.cjs               Rebuilds all 15 optional presets
 tests/check.cjs                Geometry, parameters, sampling and expression checks
 tests/build.cjs                In-memory project, cancellation and cleanup checks
-Scattered-3D-Objects.zip       Installable panel, presets and this guide
+Blue Hour - Scattered 3D Objects.aep   Self-contained AE 26.2 demo
+Blue-Hour.png                  Demo frame rendered at 1.5 seconds
+Scattered-3D-Objects.zip       Panel, presets, demo, preview and this guide
 CHAT.md                        Visible conversation through packaging
 README.md                      Installation, controls and file list
 ```

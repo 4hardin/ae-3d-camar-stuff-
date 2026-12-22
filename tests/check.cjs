@@ -153,6 +153,8 @@ for (const sphere of [false,true]) {
 function opacity(depth,id=1) {
     return run(api.objectCode(ref,p,id).opacity,{transform:{position:{value:[0,0,depth]}}});
 }
+const fitted=api.objectCode(ref,p,1,124/634.88);
+vector(run(fitted.scale),run(api.objectCode(ref,p,1).scale).map(v=>v*124/634.88));
 close(opacity(-1),0); close(opacity(180),0); close(opacity(420),50);
 close(opacity(1900),100); close(opacity(4560),50); close(opacity(4800),0);
 const code=api.objectCode(ref,p,76).opacity;
