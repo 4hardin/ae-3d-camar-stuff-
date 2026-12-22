@@ -1,5 +1,7 @@
 # Scattered 3D Objects
 
+hello 👋
+
 A dockable ExtendScript panel for **Adobe After Effects 2026**. Scatter shards, spheres, cubes, pyramids, rings or your own model around a camera. Move the camera to reveal the field. Adjust the layout and motion with native keyframes.
 
 [Download the panel and presets](https://github.com/4hardin/ae-3d-camar-stuff-/raw/refs/heads/main/Scattered-3D-Objects.zip) · [View JSX source](Scattered%203D%20Objects/Scattered%203D%20Objects.jsx) · [Chat export](CHAT.md)
@@ -27,7 +29,7 @@ The demo builder adds items to the current project. It never opens, closes or sa
 
 ## Build a field in your shot
 
-1. Open a uniquely named composition. Put footage, a still, a solid or any other background in the timeline. Select one camera, or leave the active camera at the playhead selected by default.
+1. Open a uniquely named composition. Put footage, a still, a solid or any other background in the timeline. Select one camera. If you leave all cameras unselected, the panel uses the active camera at the playhead.
 2. Choose an **Object**, **Field renderer** and **Volume**. Start with 30–80 objects. For a GLB, choose **Custom model → Choose model…**. If AE shows Model Settings, check the scale and origin. For the supplied models, a target size near 120 pixels at 100% scale is a useful starting point.
 3. Click **Build field**. The panel adds a transparent **S3D … - Field** layer above the shot. The source composition contains a linked camera, an origin, lights and object layers. Each click creates a separate field in one undo group.
 4. Select the field and open **Effect Controls** (F3). Use the stopwatches here to animate every numeric input and the color. The panel itself sets starting values for new fields. Object type, renderer, volume shape, material preset and motion blur mode are build choices.

@@ -134,3 +134,7 @@ The mock project tests passed for a 2,000-object build, cancellation, and cleanu
 ## Assistant
 
 The guide now covers Windows and macOS installation, every control, and the demo. I’ve also added handling for AE’s separate-position-dimensions preference and for models that lack an animatable opacity property. I’ll compare the ZIP contents against the source files, then push and verify the GitHub commit.
+
+## Assistant
+
+A new README appeared on GitHub while I was packaging. Git blocked the first push to protect that commit. I’ll merge its greeting into the guide, refresh the ZIP, and push both histories together.
