@@ -267,7 +267,13 @@
         "if((distance+z*Math.max(angle,roll)+zoomDelta)/dt>Math.max(0,effect('Speed threshold')(1).value)) echoes=n;}\nechoes;";
 
     function tr(layer, name) {
-        return layer.property("ADBE Transform Group").property("ADBE " + name);
+        var prop = layer.property("ADBE Transform Group").property("ADBE " + name);
+        // Only generated layers come through here. Undo the separate-dimensions
+        // preference before setting a vector value or attaching a vector expression.
+        if (name === "Position" && prop.isSeparationLeader && prop.dimensionsSeparated) {
+            prop.dimensionsSeparated = false;
+        }
+        return prop;
     }
     function span(layer, comp) {
         // Ignore the preference to start new layers at the playhead.
@@ -316,7 +322,8 @@
         fx.property(3).setValue(1);
         fx.property(5).setValue(6); // Composite in Front keeps the current frame on top.
         expression(fx.property(2), echoCode);
-        expression(fx.property(4), "var n=effect('Speed trails')(2).value; n>0?Math.pow(0.08,1/n):0;");
+        // Gate decay too, even if the host clamps Number of Echoes to one.
+        expression(fx.property(4), echoCode + "\nechoes>0?Math.pow(0.08,1/echoes):0;");
     }
 
     function setRenderer(scene, id) {
@@ -384,7 +391,7 @@
 
     function classicSource(comp, ref, p) {
         setRenderer(comp,CLASSIC);
-        var faces = mesh(p.type,false), i, data, face, contents, path, fill, mat;
+        var faces = mesh(p.type,false), i, j, data, face, contents, path, fill, mat, tangents;
         var style = [[88,3,8,0],[74,94,68,12],[46,100,39,100]][p.finish];
         comp.motionBlur = p.motion;
         for (i = 0; i < faces.length; i++) {
@@ -398,6 +405,10 @@
             tr(face,"Orientation").setValue(data.angles);
             path = new Shape();
             path.vertices = data.path;
+            tangents = [];
+            for (j = 0; j < data.path.length; j++) tangents.push([0,0]);
+            path.inTangents = tangents;
+            path.outTangents = tangents;
             path.closed = true;
             contents = face.property("ADBE Root Vectors Group");
             contents.addProperty("ADBE Vector Shape - Group").property("ADBE Vector Shape").setValue(path);
@@ -413,7 +424,7 @@
         return comp;
     }
 
-    function addObjects(scene, source, pivot, ref, p) {
+    function addObjects(scene, source, pivot, ref, p, notes) {
         var i, layer, first, code, opacity;
         for (i = 1; i <= p.Count; i++) {
             // Import just once. Duplicating the original layer also keeps AE's
@@ -439,10 +450,17 @@
             tr(layer,"Position").setValue(point(p.Seed,i,p.sphere));
             expression(tr(layer,"Position"),code.position);
             expression(tr(layer,"Orientation"),code.orientation);
-            expression(tr(layer,"Scale"),code.scale);
             opacity = tr(layer,"Opacity");
-            requireThat(opacity && opacity.canSetExpression, "AE does not expose Opacity for this object.");
-            expression(opacity,code.opacity);
+            if (p.gpu && (!opacity || !opacity.canSetExpression)) {
+                // Some model importers expose no Transform opacity. Still hide
+                // inactive slots and ease boundaries via size in those builds.
+                if (i === 1) notes.push("Model opacity unavailable. Fades use scale.");
+                expression(tr(layer,"Scale"),code.opacity + "\n" + code.scale.slice(ref.length) +
+                    "\nvar faded=sz*alpha/100; [faded,faded,faded];");
+            } else {
+                expression(tr(layer,"Scale"),code.scale);
+                expression(opacity,code.opacity);
+            }
         }
     }
 
@@ -530,7 +548,12 @@
             !confirm("Build " + p.Count + " object layers" + (planes ? " (" + planes + " face instances)" : "") +
             "?\nThis can take time and slow previews. Try fewer objects first.",true,TITLE)) return null;
 
-        var folder, scene, source, out, pivot, ref, base, item, i, opts, notes = [], done = false;
+        var folder, scene, source, out, pivot, ref, base, i, opts, notes = [], done = false, failed = false;
+        function discard(obj) {
+            if (obj) {
+                try { obj.remove(); } catch (ignored) { failed = true; }
+            }
+        }
         function newComp(name, w, h, par, duration, fps) {
             var c = app.project.items.addComp(name,w,h,par,duration,fps);
             c.parentFolder = folder;
@@ -553,9 +576,8 @@
             if (file) {
                 opts = new ImportOptions(file);
                 if (opts.canImportAs(ImportAsType.FOOTAGE)) opts.importAs = ImportAsType.FOOTAGE;
-                item = app.project.importFile(opts);
-                requireThat(item && item instanceof FootageItem, "AE could not import this file as 3D footage.");
-                source = item;
+                source = app.project.importFile(opts);
+                requireThat(source && source instanceof FootageItem, "AE could not import this file as 3D footage.");
                 source.parentFolder = folder;
             }
             out = comp.layers.add(scene);
@@ -571,7 +593,7 @@
                 source = newComp(base + " - " + TYPES[p.type],256,256,1,comp.duration,comp.frameRate);
                 classicSource(source,ref,p);
             }
-            addObjects(scene,source,pivot,ref,p);
+            addObjects(scene,source,pivot,ref,p,notes);
             if (demo) {
                 var effects = out.property("ADBE Effect Parade");
                 effects.property("Focus distance").property(1).setValuesAtTimes([0,3.2,5.2,8],[1540,2160,930,1670]);
@@ -587,18 +609,15 @@
         } catch (err) {
             // Roll back only items created here. Never remove a nonempty folder:
             // a native importer may have placed other dependencies in it.
-            var failed = false;
-            function discard(obj) {
-                if (obj) {
-                    try { obj.remove(); } catch (ignored) { failed = true; }
-                }
-            }
             if (!done) {
                 discard(out);
                 discard(scene);
                 discard(source);
                 if (demo) discard(comp);
-                if (folder && folder.numItems === 0) discard(folder);
+                if (folder) {
+                    if (folder.numItems === 0) discard(folder);
+                    else failed = true;
+                }
             }
             throw new Error((done ? "Field built, but final selection failed. " : "") +
                 err.toString() + (err.line ? " (line " + err.line + ")" : "") +

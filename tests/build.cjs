@@ -1,0 +1,139 @@
+// Small in-memory stand-ins for the project mutations used in build().
+// Deliberately no UI, disk imports, renders or Adobe application calls.
+const assert = require('node:assert/strict');
+const api = require('../Scattered 3D Objects/Scattered 3D Objects.jsx');
+let parse = s => new Function(s);
+if (process.execArgv.includes('--expose-internals')) {
+    const acorn = require('internal/deps/acorn/acorn/dist/acorn');
+    parse = s=>acorn.parse(s,{ecmaVersion:3});
+}
+let items = [], uid = 0, undo = 0, imports = 0, approve = true, failAt = '', hasOpacity = true;
+let checks = 0;
+const seen = new Set();
+class Property {
+    constructor(name) {
+        this.name=name; this.children=[]; this.canSetExpression=name!=='ADBE Opacity' || hasOpacity;
+        this.isSeparationLeader=this.dimensionsSeparated=name==='ADBE Position';
+    }
+    property(name) {
+        return this.children.find(c=>c.name===name) || this.addProperty(name);
+    }
+    canAddProperty() { return true; }
+    addProperty(name) {
+        const child=new Property(name);
+        this.children.push(child);
+        return child;
+    }
+    setValue(v) { assert.notEqual(v,undefined); this.value=v; }
+    setValuesAtTimes(t,v) { assert.equal(t.length,v.length);this.numKeys=t.length; }
+    setInterpolationTypeAtKey() {}
+    setTemporalAutoBezierAtKey() {}
+    setSpatialAutoBezierAtKey() {}
+    set expression(expr) {
+        assert.ok(!this.dimensionsSeparated && this.canSetExpression);
+        if (failAt === this.name) throw Error('Simulated failure: '+this.name);
+        const key=expr.replace(/var slot=\d+/, 'var slot=1').replace(/===123\?[\d.,[\]]+:/g,'===123?0:');
+        if (!seen.has(key)) {parse(expr);seen.add(key);}
+        this.expressionEnabled=true; checks++;
+    }
+}
+class Layer extends Property {
+    constructor(comp,name,source) {
+        super(name);
+        this.source=source;
+        this.containingComp=comp;
+        comp.stack.unshift(this);
+    }
+    get index(){return this.containingComp.stack.indexOf(this)+1;}
+    remove() {this.containingComp.stack.splice(this.index-1,1);}
+    setParentWithJump(parent) {this.parent=parent;}
+    duplicate() {
+        const copy=new this.constructor(this.containingComp,this.name,this.source);
+        copy.parent=this.parent;
+        return copy;
+    }
+}
+class CameraLayer extends Layer {}
+class ThreeDModelLayer extends Layer {}
+class ProjectItem {
+    constructor(name) {this.name=name;this.id=++uid;items.push(this);}
+    get numItems() {return items.filter(i=>i.parentFolder===this).length;}
+    remove() {assert.equal(this.numItems,0);items.splice(items.indexOf(this),1);}
+}
+class FootageItem extends ProjectItem {}
+class CompItem extends ProjectItem {
+    constructor(name,width=1920,height=1080,pixelAspect=1,duration=12,frameRate=30) {
+        super(name);
+        Object.assign(this,{width,height,pixelAspect,duration,frameRate,frameDuration:1/frameRate});
+        this.stack=[];
+        this.renderers=['ADBE Advanced 3d','ADBE Calder'];
+        this.renderer='ADBE Ernst';
+        this.layers={
+            add:source=>source instanceof FootageItem ? new ThreeDModelLayer(this,'model',source) : new Layer(this,'comp',source),
+            addShape:()=>new Layer(this,'shape'),addCamera:n=>new CameraLayer(this,n),
+            addLight:n=>new Layer(this,n),byName:n=>this.stack.find(l=>l.name===n)
+        };
+    }
+    get activeCamera() {return this.stack.find(l=>l instanceof CameraLayer);}
+    get selectedLayers() {return this.stack.filter(l=>l.selected);}
+    openInViewer() {this.viewed=true;}
+}
+const project={
+    items:{addComp:(...args)=>new CompItem(...args),addFolder:n=>new ProjectItem(n)},
+    get numItems() {return items.length;},item:i=>items[i-1],
+    importFile:()=>{imports++;return new FootageItem('native');}
+};
+Object.assign(global,{
+    app:{version:'26.3',project,beginUndoGroup(){undo++;},endUndoGroup(){undo--;}},
+    CompItem,CameraLayer,ThreeDModelLayer,FootageItem,Shape:class {},
+    LightType:{ENVIRONMENT:1,PARALLEL:2,AMBIENT:3},AutoOrientType:{NO_AUTO_ORIENT:0,CAMERA_OR_POINT_OF_INTEREST:1},
+    KeyframeInterpolationType:{BEZIER:1},ImportAsType:{FOOTAGE:1},
+    ImportOptions:class {canImportAs(){return true;}},confirm:()=>approve
+});
+const shot = project.activeItem = new CompItem('Shot');
+const bg = shot.layers.addShape();
+assert.throws(()=>api.build(api.defaults(),false),/camera/);
+const chosen=shot.layers.addCamera('Chosen');
+chosen.selected=true;
+shot.layers.addCamera('Active');
+const dup=new CompItem('Shot');
+assert.throws(()=>api.build(api.defaults(),false),/unique name/);
+dup.remove();
+const heavy={...api.demoSettings(),Count:2000};
+approve=false;
+assert.equal(api.build(heavy,false),null);
+assert.equal(items.length,1);
+approve=true;
+const model={...api.defaults(),type:5,file:{exists:true,name:'asset.glb',length:250},Count:10,motion:true};
+for(const [p,demo] of [[api.defaults(),false],[api.demoSettings(),true],[model,false]]) {
+    const before=shot.stack.slice();
+    failAt='ADBE Opacity';
+    assert.throws(()=>api.build(p,demo),/Simulated failure/);
+    assert.deepEqual(shot.stack,before);
+    assert.deepEqual(items,[shot]);
+    assert.equal(undo,0);
+}
+failAt='';
+const demo=api.build(api.demoSettings(),true).layer;
+assert.equal(demo.containingComp.duration,8);
+assert.ok(demo.containingComp.viewed);
+assert.equal(demo.source.stack.filter(l=>l.parent).length,76);
+const field=api.build(heavy,false).layer;
+assert.equal(field.source.stack.filter(l=>l.parent).length,2000);
+assert.equal(field.property('ADBE Effect Parade').property('Camera').property(1).value,chosen.index);
+assert.equal(field.source.renderer,'ADBE Advanced 3d');
+app.version='26.2';
+const imported=api.build(model,false);
+assert.ok(imported.notes[0].includes('26.3'));
+assert.equal(imported.layer.source.renderer,'ADBE Calder');
+assert.equal(imports,2); // one rolled-back build, one completed build
+const copies=imported.layer.source.stack.filter(l=>l instanceof ThreeDModelLayer);
+assert.equal(copies.length,10);
+assert.ok(copies.every(l=>l.source===copies[0].source));
+app.version='26.3';
+hasOpacity=false;
+assert.match(api.build(model,false).notes.join(' '),/Fades use scale/);
+assert.equal(shot.renderer,'ADBE Ernst');
+assert.equal(shot.stack.at(-1),bg);
+assert.equal(undo,0);
+console.log('PASS  Mock project, demo, 2,000 slots, model reuse, cancellation and rollback ('+checks+' expression assignments)');
